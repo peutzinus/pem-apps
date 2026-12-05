@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PEM Apps</title>
+<meta name="description" content="Kumpulan aplikasi PE-Maintenance dalam satu menu.">
+<meta name="theme-color" content="#0d47a1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PEM Apps">
+<script src="config.js"></script>
+<style>
+:root{--blue:#0d47a1;--teal:#00897b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--blue);overflow:hidden;
+  font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff}
+/* area aplikasi: penuh layar, aman dari notch iPhone */
+#app{position:fixed;left:0;right:0;bottom:0;top:env(safe-area-inset-top);width:100%;height:calc(100% - env(safe-area-inset-top));border:0;background:#f2f6fb}
+/* layar pembuka */
+#splash{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  background:radial-gradient(60vmax 50vmax at 15% 10%,rgba(100,181,246,.35),transparent 70%),
+             radial-gradient(60vmax 50vmax at 90% 95%,rgba(0,137,123,.45),transparent 70%),
+             linear-gradient(140deg,#0d47a1,#0b6fa8 55%,#00897b);
+  transition:opacity .35s ease}
+#splash.hide{opacity:0;pointer-events:none}
+#splash img{width:112px;height:112px;border-radius:26px;box-shadow:0 18px 40px rgba(0,20,60,.45);animation:pop .5s ease both}
+#splash b{font-size:28px;font-weight:800;letter-spacing:-.01em;margin-top:8px}
+#splash span{opacity:.85;font-size:15px}
+.spin{width:28px;height:28px;margin-top:18px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;animation:rot .8s linear infinite}
+#help{max-width:340px;text-align:center;font-size:14px;opacity:.95;margin-top:14px}
+#help[hidden]{display:none}
+#help a{display:inline-block;margin-top:10px;padding:10px 18px;border-radius:12px;background:#fff;color:var(--blue);font-weight:700;text-decoration:none}
+@keyframes rot{to{transform:rotate(360deg)}}
+@keyframes pop{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}
+/* notifikasi install */
+#toast{position:fixed;z-index:6;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 12px);
+  width:min(460px,calc(100% - 24px));display:flex;align-items:center;gap:12px;padding:10px 10px 10px 12px;border-radius:16px;
+  background:rgba(13,30,60,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 14px 36px rgba(0,0,0,.35);font-size:14px}
+#toast[hidden]{display:none}
+#toast img{width:40px;height:40px;border-radius:10px;flex:none}
+#toast p{margin:0;flex:1;line-height:1.35}
+#toast button{min-height:40px;padding:0 14px;border:0;border-radius:10px;font:inherit;font-weight:700;cursor:pointer}
+#tInstall{background:#26a69a;color:#fff}
+#tClose{background:rgba(255,255,255,.14);color:#fff;width:40px;padding:0;font-size:20px}
+@media(prefers-reduced-motion:reduce){.spin,#splash img{animation:none}}
+</style>
+</head>
+<body>
+<div id="splash" role="status" aria-live="polite">
+  <img src="icons/icon-512.png" alt="">
+  <b id="sName">PEM Apps</b>
+  <span id="sSub">PE-Maintenance</span>
+  <div class="spin" id="spin"></div>
+  <div id="help" hidden></div>
+</div>
+
+<iframe id="app" title="PEM Apps" allow="clipboard-read; clipboard-write; fullscreen; camera; geolocation; microphone"></iframe>
+
+<div id="toast" hidden>
+  <img src="icons/icon-192.png" alt="">
+  <p id="tText">Install PEM Apps di perangkat ini?</p>
+  <button id="tInstall" type="button">Install</button>
+  <button id="tClose" type="button" aria-label="Tutup">×</button>
+</div>
+
+<script>
+{
+  const cfg = window.PEM_CONFIG || {};
+  const $ = id => document.getElementById(id);
+  const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                  set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+
+  /* Nama di layar pembuka */
+  if (cfg.APP_NAME) { $('sName').textContent = cfg.APP_NAME; document.title = cfg.APP_NAME; }
+  if (cfg.APP_SUB) $('sSub').textContent = cfg.APP_SUB;
+
+  const url = String(cfg.APP_URL || '');
+  const valid = /^https:\/\/script\.google\.com\/[^\s"'<>]+$/.test(url) && !url.includes('GANTI_DENGAN');
+  const showHelp = (text, link) => {
+    $('spin').hidden = true;
+    const h = $('help'); h.hidden = false; h.textContent = text;
+    if (link) { const a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Buka langsung'; h.appendChild(document.createElement('br')); h.appendChild(a); }
+  };
+
+  if (!valid) {
+    showHelp('Link aplikasi belum diatur. Isi APP_URL di file config.js dengan link /exec dari Google Apps Script.');
+  } else {
+    /* Buka web app di dalam halaman ini; ?pwa=1 memberi tahu PEM Apps bahwa ia sudah ter-install */
+    const frame = $('app');
+    let loaded = false;
+    frame.addEventListener('load', () => {
+      if (!frame.src) return;
+      loaded = true;
+      setTimeout(() => $('splash').classList.add('hide'), 250);
+    });
+    frame.src = url + (url.includes('?') ? '&' : '?') + 'pwa=1';
+    /* Jika lama tidak terbuka (sinyal lemah / diblokir), tampilkan tombol cadangan */
+    const slow = setTimeout(() => { if (!loaded) showHelp('Aplikasi lama dimuat. Periksa koneksi internet, atau buka langsung di browser.', url); }, 20000);
+  }
+
+  /* Service worker: syarat agar tombol Install muncul */
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
+
+  /* Ajakan install (hanya saat dibuka di browser biasa) */
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let deferred = null;
+  const closeToast = () => { $('toast').hidden = true; store.set('pem_pwa_toast', String(Date.now())); };
+  const recentlyClosed = () => Date.now() - Number(store.get('pem_pwa_toast') || 0) < 3 * 24 * 3600 * 1000;
+
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); deferred = e;
+    if (!standalone && !recentlyClosed()) $('toast').hidden = false;
+  });
+  window.addEventListener('appinstalled', () => { $('toast').hidden = true; deferred = null; });
+  $('tInstall').addEventListener('click', () => {
+    if (deferred) { deferred.prompt(); deferred.userChoice.finally(() => { deferred = null; $('toast').hidden = true; }); }
+    else closeToast();
+  });
+  $('tClose').addEventListener('click', closeToast);
+
+  if (isIOS && !standalone && !recentlyClosed()) {
+    $('tText').textContent = 'Install di iPhone: ketuk Share (kotak panah ke atas) lalu "Add to Home Screen".';
+    $('tInstall').textContent = 'OK';
+    setTimeout(() => { $('toast').hidden = false; }, 1500);
+  }
+}
+</script>
+</body>
+</html>
